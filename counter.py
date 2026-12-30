@@ -13,7 +13,7 @@ import numpy as np
 class Settings:
     fps: float = 30.0
     start_conf: float = 0.35   # confidence needed to notice a new bag
-    count_conf: float = 0.5    # average confidence needed to count it as a bag
+    count_conf: float = 0.6    # average confidence needed to count it as a bag
     keep_conf: float = 0.1     # weaker sightings still help to follow a known bag
     min_seen: int = 3          # sightings needed before a bag may count
     min_move: float = 0.35     # it must move this far (in box diagonals); stacked bags do not

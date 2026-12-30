@@ -22,7 +22,7 @@ Models you train yourself appear in the list once copied into `models/`.
 
 ## Trained models included
 
-`moving_bags.pt` (use this first): finds bags on conveyors or in hands, trained on 9 videos. It is weak on camera views it was not trained on.
+`moving_bags.pt` (use this first): finds bags on conveyors or in hands, trained on 9 videos plus parts of 3 truck, conveyor and cement warehouse videos. It is weak on camera views it was not trained on.
 
 `loading.pt` and `unloading.pt`: trained on one short clip each, so expect them to work only on that camera view.
 
@@ -30,7 +30,7 @@ Count a video file and save a marked copy:
 
     python count_video.py --weights models/moving_bags.pt --source clip.mp4 --out result.mp4
 
-- Bags missed: add `--count-conf 0.4`. Other things counted: add `--count-conf 0.6`.
+- Bags missed: add `--count-conf 0.45`. Other things counted: add `--count-conf 0.7`.
 - To count bags that lie still too: add `--min-move 0`.
 
 ## Train on more videos
@@ -46,7 +46,7 @@ Class names that count as an item: `bag`, `worker_with_bag`, `hand_with_item`. A
 4. **Train (GPU):** `python train.py dataset/data.yaml`. If memory runs out, add `--batch 8`.
 5. **Count:** `python count_video.py --weights best.pt --source clip.mp4 --out result.mp4`
    - Live camera: `--source 0 --show`. The computer must keep up with the camera's frame rate.
-   - `events.csv` lists every count. Check rows with confidence below 0.65 by hand.
+   - `events.csv` lists every count. Check rows with confidence below 0.68 by hand.
 6. **Measure accuracy:** `python evaluate.py --weights best.pt --truth truth.csv`
    - `truth.csv` columns: `video,items`
 

@@ -361,7 +361,7 @@ class Engine:
                         recent=[dict(id=r["id"], items=r["items"], t=r["t"], removed=r["removed"],
                                      clock=(datetime.fromtimestamp(self.t0_wall + r["t"]).strftime("%H:%M:%S")
                                             if self.mode == "live" else f"{r['t']:.1f} s"),
-                                     check=r["confidence"] < 0.65, hand=r["how"] != "camera",
+                                     check=r["confidence"] < 0.68, hand=r["how"] != "camera",
                                      photo=r["photo"] is not None) for r in self.records[-40:]],
                         fps=round(self.fps, 1), delay_ms=self.delay_ms, skipped=self.skipped,
                         progress=self.progress, recording=self.recorder.on, device=self.device,

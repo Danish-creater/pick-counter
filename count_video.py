@@ -52,7 +52,7 @@ def draw(img, counter, frame):
         cv2.putText(img, str(t.id), (x1 + 4, y1 + 12 * thick), 0, 0.4 * thick, colour, thick)
 
 
-def run(weights, source, out=None, imgsz=480, show=False, fps=None, min_move=0.35, count_conf=0.5):
+def run(weights, source, out=None, imgsz=480, show=False, fps=None, min_move=0.35, count_conf=0.6):
     model = YOLO(weights)
     item_ids = {i for i, n in model.names.items() if n in ITEM_CLASSES}
     if not item_ids:
@@ -95,7 +95,7 @@ if __name__ == "__main__":
     p.add_argument("--fps", type=float, help="override if the camera reports it wrongly")
     p.add_argument("--min-move", type=float, default=0.35,
                    help="how far a bag must move to count, in box diagonals; 0 also counts still bags")
-    p.add_argument("--count-conf", type=float, default=0.5,
+    p.add_argument("--count-conf", type=float, default=0.6,
                    help="lower it if bags are missed, raise it if other things are counted")
     p.add_argument("--show", action="store_true")
     a = p.parse_args()
