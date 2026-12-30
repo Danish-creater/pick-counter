@@ -1,0 +1,16 @@
+# Private or generated files
+logs/
+recordings/
+uploads/
+videos/
+frames/
+dataset/
+runs/
+*.mp4
+*.avi
+*.mov
+*.mkv
+events.csv
+zones.json
+venv/
+__pycache__/

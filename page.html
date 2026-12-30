@@ -1,0 +1,137 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pick counter</title>
+<style>
+:root{--floor:#dfe6e4;--sheet:#f7faf9;--ink:#0f2b33;--soft:#4b646b;--rule:#b7c6c4;--dock:#0e3a45;--dock2:#164c59;--ondock:#eef6f4;--ondock2:#a9c6c8;--line:#ffd200;--stop:#b0301f;--ok:#1d7a4f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--floor:#0f2127;--sheet:#17303a;--ink:#e9f2f0;--soft:#a3bbbf;--rule:#33505a;--dock:#0a2c35;--dock2:#144450;--stop:#ff9384;--ok:#74d3a4;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--floor);color:var(--ink);font:16px/1.45 "Avenir Next",Bahnschrift,"Segoe UI",Roboto,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:100vh}
+.left{padding:18px 20px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+h1{font-size:22px;margin:0;font-weight:700}
+h2{font-size:16px;margin:0 0 8px;font-weight:700}
+.sign{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.sign i{width:12px;height:12px;border-radius:50%;background:var(--rule)}
+.sign.go i{background:var(--ok)}.sign.bad{color:var(--stop)}.sign.bad i{background:var(--stop)}
+#perf{color:var(--soft);font-size:14px;margin-left:auto}
+.stage{background:var(--dock);display:grid;place-items:center;min-height:44vh;overflow:hidden}
+.frame{position:relative;max-width:100%;line-height:0}
+.frame img{max-width:100%;max-height:calc(100vh - 370px);min-height:280px;display:block}
+.blank{color:var(--ondock);padding:32px;max-width:46ch}
+.blank ol{padding-left:1.3em;margin:10px 0 0}.blank li{margin:6px 0;color:var(--ondock2)}.blank strong{font-size:20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#note{margin:0;min-height:1.45em}#note.bad{color:var(--stop);font-weight:600}
+progress{width:100%;height:8px;accent-color:var(--ok)}
+.photos{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px}
+.photos p{margin:0;color:var(--soft)}
+.shot{flex:0 0 112px;margin:0;font-size:13px}
+.shot div{position:relative;height:112px;background:var(--dock2);color:var(--ondock);display:grid;place-items:center;font-size:30px;font-weight:700}
+.shot img{width:112px;height:112px;display:block}
+.shot b{position:absolute;left:0;bottom:0;background:var(--line);color:#0f2b33;font-size:14px;padding:1px 7px}
+.shot.check div{outline:3px solid var(--stop)}.shot.gone{opacity:.45}.shot.gone figcaption{text-decoration:line-through}
+.shot figcaption{padding:4px 0;font-variant-numeric:tabular-nums}
+.shot button{padding:3px 8px;font-size:13px;width:100%}
+aside{background:var(--sheet);display:flex;flex-direction:column}
+.board{background:var(--dock);color:var(--ondock);padding:20px 24px 18px;border-bottom:8px solid var(--line)}
+.total{font-family:"Avenir Next Condensed",Bahnschrift,"Arial Narrow",sans-serif;font-stretch:condensed;font-weight:800;font-size:clamp(104px,11vw,148px);line-height:.88;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.board p{margin:6px 0 0;color:var(--ondock2)}.board p span{color:var(--ondock);font-weight:700}
+.tally{display:flex;flex-wrap:wrap;gap:8px 12px;max-height:104px;overflow:auto;margin-top:14px;min-height:30px}
+.tally svg{height:26px;width:34px;stroke:var(--line);stroke-width:2.8;stroke-linecap:round;fill:none}
+.tally b{font-size:19px;line-height:26px;color:var(--ondock)}
+.pane{padding:18px 24px;border-bottom:1px solid var(--rule)}
+.bars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;height:74px;align-items:end}
+.bars i{background:var(--dock2);display:block;min-height:2px}.bars i.now{background:var(--line)}
+.cap{margin:6px 0 0;font-size:14px;color:var(--soft)}
+label{display:block;font-size:14px;color:var(--soft);margin:12px 0 0}
+input,select{width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--ink);background:var(--floor);border:1px solid var(--rule);border-radius:3px}
+input[type=checkbox]{width:auto;margin:0 8px 0 0}
+button{font:inherit;font-weight:600;padding:9px 14px;border:1px solid var(--rule);border-radius:3px;background:var(--sheet);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.main{background:var(--line);border-color:var(--line);color:#0f2b33;font-size:18px;width:100%;padding:13px;margin-top:16px}
+button.main.stop{background:var(--stop);border-color:var(--stop);color:var(--sheet)}
+button.hot{background:var(--line);border-color:var(--line);color:#0f2b33}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--line);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+.tabs{display:grid;grid-template-columns:1fr 1fr}.tabs button{border-radius:0}.tabs button[aria-pressed=true]{background:var(--dock);border-color:var(--dock);color:var(--ondock)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){.bump{animation:b .25s}@keyframes b{40%{color:var(--line);transform:translateY(-4px)}}}
+@media(min-width:901px){main{height:100vh}.left,aside{height:100vh;overflow-y:auto}}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{order:-1}.total{font-size:104px}.stage{min-height:36vh}}
+</style></head><body><main>
+<section class="left">
+ <header><h1>Pick counter</h1><span class="sign" id="sign"><i></i><span id="signt">Stopped</span></span><span id="perf"></span></header>
+ <div class="stage"><div class="blank" id="blank"><strong>Ready to count</strong><ol><li>Choose your camera or a video.</li><li>Press Start counting.</li><li>Every bag that moves is counted once, anywhere in the picture.</li></ol></div>
+  <div class="frame" id="frame" hidden><img id="pic" alt="Camera picture with counting boxes"></div></div>
+ <progress id="bar" max="100" hidden aria-label="Video progress"></progress>
+ <p id="note" role="status"></p>
+ <div class="row" id="tools" hidden>
+  <button id="rec">Record clip for training</button></div>
+ <div><h2>Latest counts</h2><div class="photos" id="photos"></div></div>
+</section>
+<aside>
+ <div class="board"><div class="total" id="items">0</div>
+  <p>items counted. Green box = counted, orange = not yet.</p>
+  <div class="tally" id="tally" aria-label="Tally of recent movements"></div></div>
+ <div class="pane"><div id="setup"><div class="tabs"><button id="tLive" aria-pressed="true">Live camera</button><button id="tVideo" aria-pressed="false">Video file</button></div>
+  <div id="live"><label>Camera number or address<input id="src" value="0" spellcheck="false"></label></div>
+  <div id="video" hidden><label>Video<input type="file" id="file" accept="video/*"></label>
+  </div>
+  <label>What to count<select id="model"></select></label></div>
+  <button class="main" id="go">Start counting</button></div>
+ <div class="pane"><h2 id="rate">Pace appears once counting starts</h2><div class="bars" id="bars" aria-hidden="true"></div><p class="cap" id="cap"></p></div>
+ <div class="pane"><div class="row"><button id="add">Add 1 by hand</button><button id="reset">Reset count</button><button id="csv">Download log</button></div>
+  <label><input type="checkbox" id="beep">Beep on every item</label></div>
+</aside></main>
+<script>
+const $=i=>document.getElementById(i);let mode='live',shownT='',shownP=null,on=false,flash='',timer,last=null,sure=0,audio;
+const NAMES={'moving_bags.pt':'Moving bags (general)','loading.pt':'Cement bags on a conveyor','unloading.pt':'Workers carrying bags from a truck'};
+function say(t){flash=t;clearTimeout(timer);if(t)timer=setTimeout(()=>flash='',6000)}
+async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();say(j.error||'');return r.ok&&j}
+fetch('/models').then(r=>r.json()).then(m=>m.sort((a,b)=>(b=='moving_bags.pt')-(a=='moving_bags.pt')).forEach(n=>$('model').add(new Option(NAMES[n]||n.replace('.pt',''),n))));
+try{$('src').value=localStorage.src||'0';$('beep').checked=localStorage.beep=='1'}catch{}
+$('beep').onchange=()=>{try{localStorage.beep=$('beep').checked?1:0}catch{};beep()};
+function beep(){if(!$('beep').checked)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.07)}
+function tab(m){mode=m;$('live').hidden=m!='live';$('video').hidden=m=='live';$('tLive').setAttribute('aria-pressed',m=='live');$('tVideo').setAttribute('aria-pressed',m!='live')}
+$('tLive').onclick=()=>tab('live');$('tVideo').onclick=()=>tab('video');
+$('go').onclick=async()=>{$('go').disabled=true;
+ try{if(on){await post('/action',{name:'stop'})}else{
+  let source=$('src').value;
+  if(mode=='video'){const f=$('file').files[0];if(!f){say('Choose a video first.');return}
+   const d=new FormData();d.append('video',f);$('note').textContent='Opening the video';
+   const r=await(await fetch('/upload',{method:'POST',body:d})).json();if(r.error){say(r.error);return}source=r.name}
+  else try{localStorage.src=source}catch{}
+  if(await post('/start',{source,mode,model:$('model').value}))$('pic').src='/stream?'+Date.now()}
+ }finally{$('go').disabled=false;poll()}};
+$('reset').onclick=()=>{if(Date.now()-sure<4000){sure=0;post('/action',{name:'reset'});$('reset').textContent='Reset count'}else{sure=Date.now();$('reset').textContent='Press again to reset';setTimeout(()=>$('reset').textContent='Reset count',4000)}};
+$('add').onclick=()=>post('/correct',{action:'add'}).then(poll);
+$('rec').onclick=()=>post('/action',{name:'record'});
+$('csv').onclick=()=>last&&last.log?location='/log':say('There is no log yet. It starts with the first count.');
+function tally(a){const k=a.join();if(k==shownT)return;shownT=k;let h='',n=0;
+ const flush=()=>{if(!n)return;h+='<svg viewBox="0 0 34 26">';for(let i=0;i<Math.min(n,4);i++)h+=`<path d="M${6+i*7} 3V23"/>`;if(n==5)h+='<path d="M1 21L33 5"/>';h+='</svg>';n=0};
+ for(const v of a){if(v==1){if(++n==5)flush()}else{flush();h+=`<b title="${v?'Put back':'Empty hand'}">${v||0}</b>`}}
+ flush();$('tally').innerHTML=h;$('tally').scrollTop=1e6}
+function photos(s){const k=s.session+s.recent.map(r=>r.id+''+r.removed+r.photo).join();if(k==shownP)return;shownP=k;
+ $('photos').innerHTML=s.recent.length?[...s.recent].reverse().map(r=>`<figure class="shot${r.check?' check':''}${r.removed?' gone':''}"><div>${r.photo?`<img src="/photo/${r.id}?${s.session}" alt="Photo of count ${r.id}">`:(r.hand?'+1':r.items)}<b>${r.items>0?'+':''}${r.items}</b></div><figcaption>${r.clock}${r.check?', check this':r.hand?', by hand':''}</figcaption>${r.removed?'':`<button data-id="${r.id}">Remove</button>`}</figure>`).join(''):'<p>Each count appears here with a photo, so you can check it.</p>'}
+$('photos').onclick=e=>{const id=+e.target.dataset.id;if(id)post('/correct',{action:'remove',id}).then(poll)};
+async function poll(){let s;try{s=await(await fetch('/state')).json()}catch{$('note').textContent='The counter program has stopped. Start live_app.py again in Terminal.';$('note').className='bad';return}
+ on=['starting','running','no camera'].includes(s.status);
+ if(last&&s.items>last.items&&s.session==last.session){beep();$('items').classList.remove('bump');void $('items').offsetWidth;$('items').classList.add('bump')}
+ last=s;$('items').textContent=s.items;
+ tally(s.recent.filter(r=>!r.removed).map(r=>r.items));photos(s);
+ const top=Math.max(1,...s.bars);$('bars').innerHTML=s.bars.map((b,i)=>`<i class="${i==s.bar_now?'now':''}" style="height:${Math.max(2,b/top*100)}%"></i>`).join('');
+ $('rate').textContent=s.rate==null?'Pace appears once counting starts':`${s.rate} items per minute`;
+ $('cap').textContent=s.log?`Each bar is ${s.bar_s==60?'1 minute':s.bar_s+' seconds'}. Highest: ${Math.max(0,...s.bars)}.`:'';
+ $('go').textContent=on?'Stop':'Start counting';$('go').classList.toggle('stop',on);
+ $('setup').hidden=on;$('go').style.marginTop=on?0:'';
+ $('frame').hidden=!s.picture;$('blank').hidden=s.picture;$('tools').hidden=!(on&&s.picture&&s.mode=='live');
+ if(s.picture&&!$('pic').src)$('pic').src='/stream';
+ $('rec').hidden=s.mode!='live';$('rec').textContent=s.recording?'Stop recording':'Record clip for training';
+ $('bar').hidden=!(s.mode=='video'&&on);$('bar').value=s.progress;
+ const bad=s.status=='error'||s.status=='no camera';
+ $('sign').className='sign'+(bad?' bad':s.status=='running'?' go':'');
+ $('signt').textContent=bad?(s.status=='error'?'Problem':'No camera'):s.status=='starting'?'Starting':s.status=='running'?(s.mode=='live'?'Counting live':'Counting video'):s.status=='finished'?'Video finished':'Stopped';
+ let n='';if(flash)n=flash;else if(bad)n=s.message; else if(s.status=='starting')n='Loading the model. The first start can take a moment.';
+ $('note').textContent=n;$('note').className=flash||bad?'bad':'';
+ $('perf').textContent=on&&s.fps?`${Math.round(s.fps)} frames per second`+(s.mode=='live'?`, ${s.delay_ms} ms delay`:'')+(s.mode=='live'&&s.fps<15?'. Too slow for fast hands':''):''}
+setInterval(poll,300);poll();
+</script></body></html>
