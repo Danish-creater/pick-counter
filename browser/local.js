@@ -1,10 +1,11 @@
 // Counts a video or a live camera inside the browser. The pictures never leave this computer.
 const Local = (() => {
   const GAP = .075;                 // never leave more than this many video seconds unchecked
-  let w = null, video, url, canvas, g, st = null, busy, seen, checked, waiting, avg, recs, id, small, cam = null, zero, prev;
+  const REST = .045;                // checking more often than this only heats the computer
+  let w = null, job = 0, video, url, canvas, g, st = null, busy, seen, checked, waiting, avg, pc = 50, recs, id, small, hold = document.createElement('canvas'), hc = hold.getContext('2d', {willReadFrequently: true}), cam = null, zero, prev;
 
   function stop(status = 'stopped') {
-    if (w) { w.terminate(); w = null; }
+    job++;                          // anything still on its way is now ignored
     if (video) { video.pause(); video.onended = video.onerror = null; }
     if (cam) { cam.getTracks().forEach(t => { t.onended = null; t.stop(); }); cam = null; video.srcObject = null; }
     if (st) st.status = status;
@@ -18,59 +19,66 @@ const Local = (() => {
   // Returns false when this browser cannot play the video, so the server can be used instead.
   async function start(file, model, names) {
     stop(); video = document.getElementById('vid'); canvas = document.getElementById('cv');
-    if (!video.requestVideoFrameCallback || !window.OffscreenCanvas) return false;
+    if (!video.requestVideoFrameCallback) return false;
     if (url) { URL.revokeObjectURL(url); url = null; }
     if (file instanceof MediaStream) cam = file; else url = URL.createObjectURL(file);
     try { await open(); } catch { stop(); video.removeAttribute('src'); st = null; return false; }
     if (!video.videoWidth) { stop(); st = null; return false; }
-    const k = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+    const k = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.round(video.videoWidth * k); canvas.height = Math.round(video.videoHeight * k);
+    hold.width = canvas.width; hold.height = canvas.height;
     g = canvas.getContext('2d'); g.drawImage(video, 0, 0, canvas.width, canvas.height);
     recs = []; id = 1; busy = false; seen = 0; checked = -1; waiting = false; avg = 50; small = document.createElement('canvas');
     st = {status: 'starting', message: '', session: 'b' + Date.now(), name: cam ? 'live camera' : file.name, live: !!cam, wall: Date.now(), rate: 0, ended: false};
+    const mine = job;
     try {
       await new Promise((ok, bad) => {
-        w = new Worker('/browser/worker.js');
+        if (!w) w = new Worker('/browser/worker.js');
         w.onerror = e => bad(new Error(e.message || 'The counter could not start.'));
-        w.onmessage = ({data}) => data.ready ? (avg = 1.3 * data.ms + 8, ok()) : bad(new Error(data.error));
-        w.postMessage({do: 'load', model: '/cloud-model/' + encodeURIComponent(model), names, w: canvas.width, h: canvas.height, fps: 30});
+        w.onmessage = ({data}) => {
+          if (data.job !== mine) return;
+          if (data.ready) { if (data.ms) pc = 1.3 * data.ms + 8; avg = pc; ok(); } else bad(new Error(data.error));
+        };
+        w.postMessage({do: 'load', job, model: '/cloud-model/' + encodeURIComponent(model), names, w: canvas.width, h: canvas.height, fps: 30});
       });
-    } catch (e) { console.error(e); stop(); st = null; return false; }
-    if (st.status !== 'starting') return true;       // Stop was pressed meanwhile
+    } catch (e) { console.error(e); stop(); drop(); st = null; return false; }
+    if (job !== mine) return true;       // Stop was pressed meanwhile
     w.onmessage = result; w.onerror = e => fail(e.message);
     st.status = 'running';
     zero = performance.now(); st.wall = Date.now(); prev = 0;
     if (cam) cam.getVideoTracks()[0].onended = () => fail('The camera was disconnected. Check its cable, then start again.');
     else video.onended = () => { st.ended = true; finish(); };
-    video.requestVideoFrameCallback(frame);
+    video.requestVideoFrameCallback((n, meta) => frame(mine, meta));
     video.playbackRate = cam ? 1 : pace();
     grab(0);                        // playing starts when the first picture has been checked
     return true;
   }
   const pace = () => Math.max(.1, Math.min(1, Math.round(66 / (avg + 6) * 20) / 20));
-  const fail = m => { stop('error'); st.message = m || 'Counting stopped unexpectedly.'; };
+  const drop = () => { if (w) { w.terminate(); w = null; } };
+  const fail = m => { stop('error'); drop(); st.message = m || 'Counting stopped unexpectedly.'; };
   const play = () => { if (st && st.status === 'running' && !st.ended && !document.hidden) video.play().catch(() => {}); };
   function finish() { if (st.status === 'running' && !busy) { if (seen > checked + .001) grab(seen); else stop('finished'); } }
 
-  function frame(_, meta) {
-    if (!st || st.status !== 'running') return;
+  function frame(mine, meta) {
+    if (mine !== job || !st || st.status !== 'running') return;
     seen = cam ? (performance.now() - zero) / 1000 : meta.mediaTime;   // live: always the newest picture
-    if (!busy) grab(seen);
+    if (seen - checked < REST && !st.ended) { /* too soon */ }
+    else if (!busy) grab(seen);
     else if (!cam && seen - checked >= GAP - .02) { waiting = true; video.pause(); }   // let the counter catch up
-    video.requestVideoFrameCallback(frame);
+    video.requestVideoFrameCallback((n, m) => frame(mine, m));
   }
-  async function grab(t) {
+  function grab(t) {
     busy = true; checked = t;
-    const image = await createImageBitmap(video, {resizeWidth: canvas.width, resizeHeight: canvas.height});
-    if (w) w.postMessage({do: 'frame', image, time: t}, [image]);
+    hc.drawImage(video, 0, 0, hold.width, hold.height);     // the picture being checked, shown with its boxes later
+    const pixels = hc.getImageData(0, 0, hold.width, hold.height).data.buffer;
+    w.postMessage({do: 'frame', job, pixels, time: t}, [pixels]);
   }
   function result({data: m}) {
+    if (m.job !== job || !st || st.status !== 'running') return;
     if (m.error) return fail(m.error);
-    if (!st || st.status !== 'running') return;
-    busy = false; avg = .9 * avg + .1 * m.ms; st.now = m.time;
-    g.drawImage(m.image, 0, 0, canvas.width, canvas.height);
+    busy = false; avg = pc = .9 * avg + .1 * m.ms; st.now = m.time;
+    g.drawImage(hold, 0, 0);
     for (const e of m.events) recs.push({id: id++, items: 1, t: e.t, removed: false, confidence: e.confidence, hand: false, photo: photo(e.box)});
-    m.image.close();
     const t = Math.max(2, canvas.width / 300);
     g.lineWidth = t; g.font = `600 ${11 * t}px sans-serif`;
     for (const b of m.boxes) {

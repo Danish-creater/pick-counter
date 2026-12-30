@@ -1,7 +1,7 @@
 // Finds and follows bags away from the page itself, so the page stays smooth.
 importScripts('ort.wasm.min.js', 'counter.js');
 const ITEMS = new Set(['hand_with_item', 'worker_with_bag', 'bag']), SIZE = 480;
-let net, names, counter, old = null, last = -1, canvas, ctx;
+let net, loaded = '', size = '', queue = Promise.resolve(), names, counter, old = null, last = -1, W0, H0;
 
 function find(out, k, left, top, w, h) {
   const [, rows, n] = out.dims, d = out.data, c = [];
@@ -57,30 +57,35 @@ async function look(px, w, h) {
   return Counting.dropNested(find(r[net.outputNames[0]], p.k, p.left, p.top, w, h));
 }
 
-onmessage = async ({data: m}) => {
+onmessage = ({data}) => { queue = queue.then(() => handle(data)); };   // strictly one at a time
+
+async function handle(m) {
   try {
     if (m.do === 'load') {
       ort.env.wasm.wasmPaths = new URL('./', location.href).href;
       ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(6, Math.max(1, (navigator.hardwareConcurrency || 2) >> 1)) : 1;
-      const r = await fetch(m.model);
-      if (!r.ok) throw new Error('The bag model could not be downloaded.');
-      net = await ort.InferenceSession.create(await r.arrayBuffer(), {executionProviders: ['wasm']});
+      if (loaded !== m.model) {     // keep the model in memory: loading it for every video wastes memory
+        if (net) { await net.release(); net = null; loaded = ''; size = ''; }
+        const r = await fetch(m.model);
+        if (!r.ok) throw new Error('The bag model could not be downloaded.');
+        net = await ort.InferenceSession.create(await r.arrayBuffer(), {executionProviders: ['wasm']});
+        loaded = m.model;
+      }
       names = m.names;
       counter = new Counting.ItemCounter(m.w, m.h, m.fps); old = null; last = -1;
-      canvas = new OffscreenCanvas(m.w, m.h); ctx = canvas.getContext('2d', {willReadFrequently: true});
       let t = 0;
-      for (let i = 0; i < 4; i++) { t = performance.now(); await look(new Uint8ClampedArray(m.w * m.h * 4), m.w, m.h); t = performance.now() - t; }   // warm up
-      postMessage({ready: true, ms: t, threads: ort.env.wasm.numThreads});
+      const fresh = size !== m.w + 'x' + m.h;
+      size = m.w + 'x' + m.h; W0 = m.w; H0 = m.h;
+      for (let i = 0; fresh && i < 4; i++) { t = performance.now(); await look(new Uint8ClampedArray(m.w * m.h * 4), m.w, m.h); t = performance.now() - t; }   // warm up
+      postMessage({ready: true, job: m.job, ms: t, threads: ort.env.wasm.numThreads});
     } else if (m.do === 'frame') {
-      const {width: w, height: h} = canvas, t0 = performance.now();
-      ctx.drawImage(m.image, 0, 0, w, h);
-      const px = ctx.getImageData(0, 0, w, h).data;
+      const w = W0, h = H0, t0 = performance.now(), px = new Uint8ClampedArray(m.pixels);
       if (isCut(px, w, h)) counter.sceneCut();
       const before = counter.events.length, frame = Math.max(last + 1, Math.round(m.time * counter.fps));
       last = frame;
       counter.update(frame, await look(px, w, h));
-      postMessage({done: true, image: m.image, time: m.time, ms: performance.now() - t0, events: counter.events.slice(before),
-                   boxes: counter.tracks.filter(t => t.last === frame).map(t => ({id: t.id, box: t.box, counted: t.counted}))}, [m.image]);
+      postMessage({done: true, job: m.job, time: m.time, ms: performance.now() - t0, events: counter.events.slice(before),
+                   boxes: counter.tracks.filter(t => t.last === frame).map(t => ({id: t.id, box: t.box, counted: t.counted}))});
     } else if (m.do === 'reset') { counter.tracks = []; counter.events = []; }
-  } catch (e) { postMessage({error: String(e && e.message || e)}); }
-};
+  } catch (e) { postMessage({error: String(e && e.message || e), job: m.job}); }
+}
