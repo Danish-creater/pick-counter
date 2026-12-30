@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: pick-counter
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements-render.txt
+    startCommand: gunicorn live_app:app --workers 1 --threads 16 --timeout 0 --bind 0.0.0.0:$PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_PASSWORD
+        sync: false

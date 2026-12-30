@@ -1,7 +1,7 @@
 """Real-time pick counter in your browser.
    python live_app.py            then open http://127.0.0.1:5000
    python live_app.py --host 0.0.0.0    also lets phones on the same Wi-Fi watch"""
-import argparse, csv, json, os, threading, time
+import argparse, csv, hmac, json, os, threading, time
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -14,7 +14,13 @@ from count_video import ITEM_CLASSES, detect, draw, is_cut, thumbnail
 from counter import ItemCounter, Settings
 
 HERE = Path(__file__).resolve().parent
-MODELS, LOGS, CLIPS, UPLOADS = (HERE / n for n in ("models", "logs", "recordings", "uploads"))
+CLOUD = bool(os.environ.get("RENDER"))      # Render sets this. Videos only, and a password is needed.
+PASSWORD = os.environ.get("APP_PASSWORD", "")
+if CLOUD and len(PASSWORD) < 8:
+    raise SystemExit("Set APP_PASSWORD (at least 8 characters) in the Render dashboard, under Environment.")
+FRAME_STEP = 2 if CLOUD else 1           # small servers check every second frame
+MODEL_TYPE = "*.onnx" if CLOUD else "*.pt"
+MODELS, LOGS, CLIPS, UPLOADS = (HERE / n for n in ("cloud_models" if CLOUD else "models", "logs", "recordings", "uploads"))
 for d in (LOGS, CLIPS, UPLOADS):
     d.mkdir(exist_ok=True)
 VIDEO_TYPES = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
@@ -250,18 +256,25 @@ class Engine:
 
     def _run(self, source, model_path):
         try:
-            from ultralytics import YOLO
-            model = YOLO(str(model_path))
+            if CLOUD:
+                from light_model import LightModel
+                model = LightModel(model_path)
+            else:
+                from ultralytics import YOLO
+                model = YOLO(str(model_path))
             item_ids = {i for i, n in model.names.items() if n in ITEM_CLASSES}
             if not item_ids:
                 raise ValueError(f"This model has none of the classes {sorted(ITEM_CLASSES)}.")
-            self.device = pick_device(model)
-            model.predict(np.zeros((480, 480, 3), np.uint8), imgsz=480, device=self.device, verbose=False)
+            if not CLOUD:
+                self.device = pick_device(model)
+                model.predict(np.zeros((480, 480, 3), np.uint8), imgsz=480, device=self.device, verbose=False)
             (self._live if self.mode == "live" else self._video)(model, item_ids, source)
         except Exception as e:
             self.status, self.message = "error", str(e)
         finally:
             self.running = False
+            if CLOUD:           # do not keep people's videos on the server
+                Path(source).unlink(missing_ok=True)
 
     def _live(self, model, item_ids, source):
         cam, last_seq, last_step = Camera(source, self.recorder.add), 0, -1
@@ -297,7 +310,8 @@ class Engine:
             raise ValueError("This video could not be read. Try converting it to MP4.")
         i, self.status = 0, "running"
         while ok and self.running:      # every frame, from the first to the last
-            self._step(model, item_ids, img, i, fps)
+            if i % FRAME_STEP == 0:
+                self._step(model, item_ids, img, i, fps)
             i += 1
             self.progress = min(100, round(100 * i / total))
             ok, img = cap.read()
@@ -354,7 +368,7 @@ class Engine:
             window = min(now, 300)
             lately = sum(r["items"] for r in good if r["t"] > now - 300)
             return dict(status=self.status, message=self.message, mode=self.mode,
-                        picture=self.jpeg is not None,
+                        picture=self.jpeg is not None, cloud=CLOUD,
                         items=sum(r["items"] for r in good),
                         rate=round(lately * 60 / window) if window >= 5 else None,
                         bars=bars, bar_s=size, bar_now=int(now // size) - first,
@@ -371,6 +385,27 @@ class Engine:
 
 
 app, engine = Flask(__name__), Engine()
+app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024 if CLOUD else None
+
+
+@app.before_request
+def check_password():
+    if not PASSWORD or request.path == "/healthz":
+        return None
+    a = request.authorization
+    if a and a.type == "basic" and hmac.compare_digest((a.password or "").encode(), PASSWORD.encode()):
+        return None
+    return Response("Password needed", 401, {"WWW-Authenticate": 'Basic realm="Pick counter"'})
+
+
+@app.errorhandler(413)
+def too_big(_):
+    return jsonify(error="This video is too big. The limit is 200 MB."), 413
+
+
+@app.get("/healthz")
+def healthz():
+    return "ok"
 
 
 @app.get("/")
@@ -385,7 +420,7 @@ def state():
 
 @app.get("/models")
 def models():
-    return jsonify(sorted(p.name for p in MODELS.glob("*.pt")))
+    return jsonify(sorted(p.name for p in MODELS.glob(MODEL_TYPE)))
 
 
 @app.get("/stream")
@@ -408,9 +443,11 @@ def stream():
 @app.post("/start")
 def start():
     d = request.get_json()
-    if d["model"] not in [p.name for p in MODELS.glob("*.pt")]:
+    if d["model"] not in [p.name for p in MODELS.glob(MODEL_TYPE)]:
         return jsonify(error="Choose a model from the list."), 400
     source, mode = str(d["source"]).strip(), d.get("mode", "live")
+    if CLOUD and mode != "video":
+        return jsonify(error="The online version counts video files only."), 400
     if mode == "video":
         path = UPLOADS / Path(source).name
         if not path.is_file():

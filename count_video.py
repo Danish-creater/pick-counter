@@ -2,7 +2,6 @@
    python count_video.py --weights models/moving_bags.pt --source clip.mp4 --out result.mp4"""
 import argparse, csv
 import cv2
-from ultralytics import YOLO
 from counter import ItemCounter, Settings
 
 # Classes that mean "an item is being moved". Any other class counts as empty.
@@ -25,6 +24,8 @@ def drop_nested(dets, limit=0.85):
 
 
 def detect(model, img, item_ids, imgsz=480, device=None):
+    if hasattr(model, "find"):      # the light version used in the cloud
+        return drop_nested([(*d[:4], d[4] in item_ids, d[5]) for d in model.find(img, size=imgsz)])
     r = model.predict(img, conf=0.1, imgsz=imgsz, agnostic_nms=True, iou=0.5,
                       device=device, verbose=False)[0]
     return drop_nested([(*b, int(c) in item_ids, float(s)) for b, c, s in
@@ -53,6 +54,7 @@ def draw(img, counter, frame):
 
 
 def run(weights, source, out=None, imgsz=480, show=False, fps=None, min_move=0.35, count_conf=0.6):
+    from ultralytics import YOLO
     model = YOLO(weights)
     item_ids = {i for i, n in model.names.items() if n in ITEM_CLASSES}
     if not item_ids:

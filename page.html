@@ -84,10 +84,11 @@ button:disabled{opacity:.45;cursor:default}
 </aside></main>
 <script>
 const $=i=>document.getElementById(i);let mode='live',shownT='',shownP=null,on=false,flash='',timer,last=null,sure=0,audio;
-const NAMES={'moving_bags.pt':'Moving bags (general)','loading.pt':'Cement bags on a conveyor','unloading.pt':'Workers carrying bags from a truck'};
+const NAMES={'moving_bags':'Moving bags (general)','loading':'Cement bags on a conveyor','unloading':'Workers carrying bags from a truck'};
+const stem=n=>n.replace(/\.[^.]+$/,'');let cloud=false;
 function say(t){flash=t;clearTimeout(timer);if(t)timer=setTimeout(()=>flash='',6000)}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();say(j.error||'');return r.ok&&j}
-fetch('/models').then(r=>r.json()).then(m=>m.sort((a,b)=>(b=='moving_bags.pt')-(a=='moving_bags.pt')).forEach(n=>$('model').add(new Option(NAMES[n]||n.replace('.pt',''),n))));
+fetch('/models').then(r=>r.json()).then(m=>m.sort((a,b)=>(stem(b)=='moving_bags')-(stem(a)=='moving_bags')).forEach(n=>$('model').add(new Option(NAMES[stem(n)]||stem(n),n))));
 try{$('src').value=localStorage.src||'0';$('beep').checked=localStorage.beep=='1'}catch{}
 $('beep').onchange=()=>{try{localStorage.beep=$('beep').checked?1:0}catch{};beep()};
 function beep(){if(!$('beep').checked)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.07)}
@@ -113,7 +114,8 @@ function tally(a){const k=a.join();if(k==shownT)return;shownT=k;let h='',n=0;
 function photos(s){const k=s.session+s.recent.map(r=>r.id+''+r.removed+r.photo).join();if(k==shownP)return;shownP=k;
  $('photos').innerHTML=s.recent.length?[...s.recent].reverse().map(r=>`<figure class="shot${r.check?' check':''}${r.removed?' gone':''}"><div>${r.photo?`<img src="/photo/${r.id}?${s.session}" alt="Photo of count ${r.id}">`:(r.hand?'+1':r.items)}<b>${r.items>0?'+':''}${r.items}</b></div><figcaption>${r.clock}${r.check?', check this':r.hand?', by hand':''}</figcaption>${r.removed?'':`<button data-id="${r.id}">Remove</button>`}</figure>`).join(''):'<p>Each count appears here with a photo, so you can check it.</p>'}
 $('photos').onclick=e=>{const id=+e.target.dataset.id;if(id)post('/correct',{action:'remove',id}).then(poll)};
-async function poll(){let s;try{s=await(await fetch('/state')).json()}catch{$('note').textContent='The counter program has stopped. Start live_app.py again in Terminal.';$('note').className='bad';return}
+async function poll(){let s;try{s=await(await fetch('/state')).json()}catch{$('note').textContent='The counter program has stopped. Start it again, or wait a minute if you use it online.';$('note').className='bad';return}
+ if(s.cloud&&!cloud){cloud=true;tab('video');document.querySelector('.tabs').hidden=true}
  on=['starting','running','no camera'].includes(s.status);
  if(last&&s.items>last.items&&s.session==last.session){beep();$('items').classList.remove('bump');void $('items').offsetWidth;$('items').classList.add('bump')}
  last=s;$('items').textContent=s.items;

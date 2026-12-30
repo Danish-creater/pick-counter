@@ -20,6 +20,13 @@ Every count and every correction is saved in `logs/`; adding up the `items` colu
 Models you train yourself appear in the list once copied into `models/`.
 `python live_app.py --host 0.0.0.0` lets other devices on your network open the page. There is no password, so use it only on a trusted network.
 
+## Online on Render
+
+`render.yaml` holds the settings. In Render choose New > Blueprint, pick this repository, and type a password for `APP_PASSWORD` (at least 8 characters). Sign in to the site with any user name and that password.
+
+The online version counts uploaded videos only (up to 200 MB), one at a time, and deletes each video after counting. Download the log straight away: logs are lost when the server restarts. For a live camera, run the app on a computer near the camera.
+After training a new model, convert it with `yolo export model=best.pt format=onnx imgsz=480 dynamic=True` and put the `.onnx` file in `cloud_models/`.
+
 ## Trained models included
 
 `moving_bags.pt` (use this first): finds bags on conveyors or in hands, trained on 9 videos plus parts of 3 truck, conveyor and cement warehouse videos. It is weak on camera views it was not trained on.
