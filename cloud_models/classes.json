@@ -1,0 +1,1 @@
+{"moving_bags.onnx":["bag"],"loading.onnx":["bag"],"unloading.onnx":["worker_empty","worker_with_bag"]}

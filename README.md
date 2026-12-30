@@ -24,8 +24,8 @@ Models you train yourself appear in the list once copied into `models/`.
 
 `render.yaml` holds the settings. In Render choose New > Blueprint, pick this repository, and type a password for `APP_PASSWORD` (at least 8 characters). Sign in to the site with any user name and that password.
 
-The online version counts uploaded videos only (up to 200 MB), one at a time, and deletes each video after counting. Download the log straight away: logs are lost when the server restarts. For a live camera, run the app on a computer near the camera.
-After training a new model, convert it with `yolo export model=best.pt format=onnx imgsz=480 dynamic=True` and put the `.onnx` file in `cloud_models/`.
+The online version counts video files, or live from a USB, laptop or phone camera on the device that opens the page. IP (rtsp) cameras work only in the computer version. The counting runs inside your browser, so the video is not uploaded and plays at normal speed on most computers; a slow computer plays it slower so no bag is skipped. Keep the tab open and in front. Download the log before you close the page. If the browser cannot play a video, the server counts it instead (slow, up to 200 MB, and the video is deleted afterwards).
+After training a new model, convert it with `yolo export model=best.pt format=onnx imgsz=480 dynamic=True` and put the `.onnx` file in `cloud_models/` and its class names in `cloud_models/classes.json`.
 
 ## Trained models included
 

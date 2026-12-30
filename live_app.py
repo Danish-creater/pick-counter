@@ -8,7 +8,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from flask import Flask, Response, jsonify, request, send_file
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 from count_video import ITEM_CLASSES, detect, draw, is_cut, thumbnail
 from counter import ItemCounter, Settings
@@ -401,6 +401,30 @@ def check_password():
 @app.errorhandler(413)
 def too_big(_):
     return jsonify(error="This video is too big. The limit is 200 MB."), 413
+
+
+@app.after_request
+def allow_fast_counting(r):
+    if CLOUD:       # lets the browser use several processor cores
+        r.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        r.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+    return r
+
+
+@app.get("/browser/<path:name>")
+def browser_file(name):
+    kinds = {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm"}
+    return send_from_directory(HERE / "browser", name, mimetype=kinds.get(Path(name).suffix))
+
+
+@app.get("/cloud-model/<name>")
+def cloud_model(name):
+    return send_from_directory(HERE / "cloud_models", name, mimetype="application/octet-stream")
+
+
+@app.get("/model-classes")
+def model_classes():
+    return send_file(HERE / "cloud_models" / "classes.json")
 
 
 @app.get("/healthz")
